@@ -278,8 +278,20 @@
       height: 100%;
       object-fit: cover;
       filter: grayscale(100%) contrast(110%);
+      opacity: 0;
       transition: all 0.5s ease;
     }
+
+    .tiles__item.is-loaded img { opacity: 1; }
+    .tiles__item.is-loaded.is-hidden img { opacity: 0.28; }
+
+    /* A gentle shimmer holds the place of a photo that's still arriving */
+    .tiles__item:not(.is-loaded) {
+      background: linear-gradient(100deg, rgba(255,255,255,0.04) 30%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.04) 70%) 0 0 / 300% 100%;
+      animation: rise 0.8s ease forwards, shimmer 1.6s linear infinite;
+    }
+
+    @keyframes shimmer { to { background-position: -150% 0; } }
 
     @media (hover: hover) {
       .tiles__item:hover img {
@@ -901,6 +913,7 @@
       .viewer, .viewer__img, .gb-modal, .book, .leaf { transition: none; }
       .book.is-entering { animation: none; }
       .tiles__item img { transition: none; }
+      .tiles__item:not(.is-loaded) { animation: none; opacity: 1; }
     }
   </style>
 </head>
@@ -1153,12 +1166,72 @@
     function refreshTile(r) {
       const tile = tiles.get(r.public_id);
       if (!tile) return;
-      tile.img.src = photoUrl(r, 'w_600,q_auto,f_auto');
+      tile.loader.set(photoUrl(r, THUMB));
       tile.ar = aspectOf(r) || tile.ar;
       layoutGrid();
     }
 
-    function buildItem(r) {
+    /* ── Reliable image loading ──
+       A weak signal or a dropped request used to leave a preview blank for
+       good. Each image is now retried a few times with growing pauses, tried
+       again when the connection comes back or the tab is revisited, and
+       restarted if it stalls. */
+    // Phones get smaller previews (about a third less to download); bigger screens keep the sharper ones
+    const THUMB = innerWidth < 700 ? 'w_480,q_auto:eco,f_auto' : 'w_600,q_auto,f_auto';
+
+    const failedImgs = new Set();
+    const loadingImgs = new Set();
+    const MAX_TRIES = 5;
+
+    function trackImage(img) {
+      let tries = 0;
+      let timer = null;
+      const start = url => {
+        img.dataset.base = url;
+        img.dataset.started = Date.now();
+        loadingImgs.add(img);
+        img.src = url;
+      };
+      const retry = () => {
+        clearTimeout(timer);
+        if (tries >= MAX_TRIES) { failedImgs.add(img); loadingImgs.delete(img); return; }
+        tries++;
+        const wait = 700 * 2 ** (tries - 1) + Math.random() * 400;
+        timer = setTimeout(() => {
+          const base = img.dataset.base;
+          img.dataset.started = Date.now();
+          img.src = base + (base.includes('?') ? '&' : '?') + 'r=' + tries;   // fresh request, not a replayed failure
+        }, wait);
+      };
+      img.addEventListener('error', retry);
+      img.addEventListener('load', () => {
+        tries = 0;
+        failedImgs.delete(img);
+        loadingImgs.delete(img);
+        img.closest('.tiles__item')?.classList.add('is-loaded');
+      });
+      img._restart = () => { clearTimeout(timer); tries = 0; failedImgs.delete(img); retry(); };
+      return { set: start };
+    }
+
+    const reviveFailed = () => [...failedImgs].forEach(img => img._restart());
+    window.addEventListener('online', reviveFailed);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reviveFailed(); });
+
+    // Safety net: bring back anything that gave up, and restart a photo near the screen that has stalled
+    setInterval(() => {
+      if (document.hidden) return;
+      let revived = 0;
+      for (const img of failedImgs) { if (revived++ < 8) img._restart(); }
+      const now = Date.now();
+      for (const img of loadingImgs) {
+        if (img.complete || now - Number(img.dataset.started) < 25000) continue;
+        const r = img.getBoundingClientRect();
+        if (r.bottom > -1500 && r.top < innerHeight + 1500) img._restart();
+      }
+    }, 6000);
+
+    function buildItem(r, index = 99) {
       const figure = document.createElement('figure');
       figure.className = 'tiles__item';
       figure.tabIndex = 0;
@@ -1167,11 +1240,14 @@
       figure.setAttribute('aria-label', 'Open photo');
 
       const img = document.createElement('img');
-      img.src = photoUrl(r, 'w_600,q_auto,f_auto');
       img.alt = 'A guest photo from the wedding';
-      img.loading = 'lazy';
+      // the first screenful loads straight away; the rest as you scroll towards it
+      img.loading = index < 12 ? 'eager' : 'lazy';
+      if (index < 6) img.fetchPriority = 'high';
       img.decoding = 'async';
-      const tile = { el: figure, img, ar: aspectOf(r) };
+      const loader = trackImage(img);
+      loader.set(photoUrl(r, THUMB));
+      const tile = { el: figure, img, loader, ar: aspectOf(r) };
       if (!tile.ar) {
         // Dimensions unknown until the image arrives: assume square, then re-tile
         tile.ar = 1;
@@ -1259,9 +1335,9 @@
         .filter(r => isAdmin || !isHidden(r.public_id))
         .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
 
-      known.forEach(r => {
+      known.forEach((r, index) => {
         if (!tiles.has(r.public_id)) {
-          const tile = buildItem(r);
+          const tile = buildItem(r, index);
           tiles.set(r.public_id, tile);
           grid.appendChild(tile.el);   // DOM order doesn't matter; layoutGrid() places it
         }
@@ -1402,6 +1478,7 @@
     const rotateBtn = document.getElementById('viewer-rotate');
     const noteEl    = document.getElementById('viewer-note');
     const FULL      = 'w_1600,h_1600,c_limit,q_auto,f_auto';
+    const viewerLoader = trackImage(viewerImg);
     let current = -1;
     let opener = null;
 
@@ -1419,7 +1496,7 @@
       const opts = { mono: viewerMono };
       viewerImg.classList.add('is-loading');
       viewerImg.onload = () => viewerImg.classList.remove('is-loading');
-      viewerImg.src = photoUrl(r, FULL, opts);
+      viewerLoader.set(photoUrl(r, FULL, opts));
       if (viewerImg.complete && viewerImg.naturalWidth) viewerImg.classList.remove('is-loading');   // cached
       const fileName = `faron-darren-${String(known.length - index).padStart(3, '0')}${viewerMono ? '-bw' : ''}`;
       saveEl.href = photoUrl(r, `fl_attachment:${fileName}`, opts);
@@ -1785,8 +1862,8 @@
         const tilt = [...e.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 2 ? 2 : -2;
         fig.style.setProperty('--tilt', `${tilt}deg`);
         const img = make('img');
-        img.src = imageUrl({ public_id: e.photo.id, version: e.photo.version, format: e.photo.format },
-                           'c_fill,g_auto,w_500,h_500,q_auto,f_auto');
+        trackImage(img).set(imageUrl({ public_id: e.photo.id, version: e.photo.version, format: e.photo.format },
+                                     'c_fill,g_auto,w_500,h_500,q_auto,f_auto'));
         img.alt = `Photo from ${e.name}`;
         img.decoding = 'async';
         fig.appendChild(img);
