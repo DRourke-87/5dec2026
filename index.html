@@ -255,6 +255,18 @@
       animation: rise 0.8s ease forwards;
     }
 
+    .tiles__item.is-hidden img { opacity: 0.28; }
+    .tiles__item.is-hidden::after {
+      content: 'Hidden';
+      position: absolute;
+      left: 8px;
+      bottom: 6px;
+      font: italic 0.8rem var(--serif);
+      color: var(--white);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+    }
+
     @keyframes rise {
       from { opacity: 0; transform: translateY(12px); }
       to   { opacity: 1; transform: none; }
@@ -966,6 +978,7 @@
       <button class="viewer__save" id="viewer-mono" type="button" aria-pressed="false">Black &amp; white</button>
       <a class="viewer__save" id="viewer-save" href="#">Save photo</a>
       <button class="viewer__save" id="viewer-rotate" type="button" hidden>Rotate</button>
+      <button class="viewer__save" id="viewer-hide" type="button" hidden>Hide</button>
       <span class="viewer__note" id="viewer-note" aria-live="polite"></span>
     </div>
   </div>
@@ -1082,6 +1095,12 @@
     const localRotations = new Map();   // set on this visit (the public list can lag a few minutes)
     const rotationOf = id => localRotations.get(id) ?? savedRotations.get(id) ?? 0;
 
+    // Hidden photos: same kind of note (kind=hidden, hidden=1 or 0; latest wins).
+    // Guests never see hidden photos; in admin they show dimmed with a Show button.
+    const savedHidden = new Map();
+    const localHidden = new Map();
+    const isHidden = id => localHidden.get(id) ?? savedHidden.get(id) ?? false;
+
     // Rotate controls are only shown after visiting the site once with ?admin (?admin=off to hide again)
     const isAdmin = (() => {
       const q = new URLSearchParams(location.search).get('admin');
@@ -1100,11 +1119,15 @@
         if (!res.ok) return;   // 404 until the first rotation is saved
         const list = (await res.json()).resources || [];
         list
-          .filter(r => r.context?.custom?.kind === 'rotation' && r.context.custom.target)
+          .filter(r => r.context?.custom?.target)
           .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))   // latest note wins
           .forEach(r => {
-            const angle = ((parseInt(r.context.custom.angle, 10) || 0) % 360 + 360) % 360;
-            savedRotations.set(r.context.custom.target, angle);
+            const c = r.context.custom;
+            if (c.kind === 'rotation') {
+              savedRotations.set(c.target, ((parseInt(c.angle, 10) || 0) % 360 + 360) % 360);
+            } else if (c.kind === 'hidden') {
+              savedHidden.set(c.target, c.hidden === '1');
+            }
           });
       } catch (err) {
         console.error(err);
@@ -1232,8 +1255,9 @@
       resources
         .filter(r => r.context?.custom?.kind !== 'guestbook')   // never show guestbook placeholders as photos
         .forEach(r => byId.set(r.public_id, r));
-      known = [...byId.values()].sort((a, b) =>
-        new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      known = [...byId.values()]
+        .filter(r => isAdmin || !isHidden(r.public_id))
+        .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
 
       known.forEach(r => {
         if (!tiles.has(r.public_id)) {
@@ -1241,6 +1265,7 @@
           tiles.set(r.public_id, tile);
           grid.appendChild(tile.el);   // DOM order doesn't matter; layoutGrid() places it
         }
+        tiles.get(r.public_id).el.classList.toggle('is-hidden', isHidden(r.public_id));
       });
       layoutGrid();
       emptyEl.hidden = known.length > 0;
@@ -1383,7 +1408,9 @@
     // Colour or black & white in the full view (remembered between photos and visits)
     let viewerMono = false;
     try { viewerMono = localStorage.getItem('viewerMono') === '1'; } catch {}
+    const hideBtn   = document.getElementById('viewer-hide');
     rotateBtn.hidden = !isAdmin;
+    hideBtn.hidden = !isAdmin;
 
     function show(index) {
       if (index < 0 || index >= known.length) return;
@@ -1396,6 +1423,7 @@
       if (viewerImg.complete && viewerImg.naturalWidth) viewerImg.classList.remove('is-loading');   // cached
       const fileName = `faron-darren-${String(known.length - index).padStart(3, '0')}${viewerMono ? '-bw' : ''}`;
       saveEl.href = photoUrl(r, `fl_attachment:${fileName}`, opts);
+      hideBtn.textContent = isHidden(r.public_id) ? 'Show' : 'Hide';
       monoBtn.textContent = viewerMono ? 'Colour' : 'Black & white';
       monoBtn.setAttribute('aria-pressed', String(viewerMono));
       countEl.textContent = `${index + 1} / ${known.length}`;
@@ -1421,6 +1449,35 @@
       noteEl.textContent = text;
       if (clearAfter) noteTimer = setTimeout(() => { noteEl.textContent = ''; }, clearAfter);
     };
+
+    async function saveNote(context, what) {
+      const body = new FormData();
+      body.append('file', BLANK_PNG);
+      body.append('upload_preset', UPLOAD_PRESET);
+      body.append('tags', ROTATION_TAG);
+      body.append('context', context);
+      const res = await fetch(UPLOAD_URL, { method: 'POST', body });
+      if (!res.ok) throw new Error(`Saving ${what} failed (${res.status})`);
+    }
+
+    hideBtn.addEventListener('click', async () => {
+      const r = known[current];
+      if (!r) return;
+      const hide = !isHidden(r.public_id);
+      localHidden.set(r.public_id, hide);
+      tiles.get(r.public_id)?.el.classList.toggle('is-hidden', hide);
+      hideBtn.textContent = hide ? 'Show' : 'Hide';
+      setNote(hide ? 'Hidden from guests' : 'Visible to guests again', 2500);
+      try {
+        await saveNote(`kind=hidden|target=${r.public_id}|hidden=${hide ? 1 : 0}`, 'hide');
+      } catch (err) {
+        console.error(err);
+        localHidden.set(r.public_id, !hide);
+        tiles.get(r.public_id)?.el.classList.toggle('is-hidden', !hide);
+        hideBtn.textContent = hide ? 'Hide' : 'Show';
+        setNote('Couldn’t save — try again');
+      }
+    });
 
     async function saveRotation(id, angle) {
       const body = new FormData();
