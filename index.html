@@ -991,8 +991,7 @@
     .show__pol {
       position: absolute;
       margin: 0;
-      background: #fbfaf7;
-      padding: 0 0 0;
+      background: linear-gradient(165deg, #eeeae2 0%, #e3ded4 100%);   /* soft ivory rather than bright white */
       box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
       outline: 1px solid transparent;   /* smoother tilted edges */
       transform: rotate(var(--tilt, 0deg));
@@ -2528,14 +2527,15 @@
       const W = innerWidth, H = innerHeight;
       const top = 44, bottom = 64;                 // room for the close button and controls
       const cellH = (H - top - bottom) / 2;
-      const pw = Math.min(W / 2.3, (cellH * 0.86) / 1.145);   // polaroid is ~1.145× taller than wide
+      const pw = Math.min(W / 2.05, (cellH * 1.04) / 1.145);   // polaroid is ~1.145× taller than wide
       const col = slot % 2, row = slot >> 1;
       const ph = pw * 1.145;
-      // keep the four together around the middle rather than pushed into the corners
+      // keep the four together around the middle; they're big enough to overlap a little,
+      // and the newest always lands on top
       return {
         pw,
-        cx: W / 2 + (col ? 1 : -1) * (pw / 2 + pw * 0.09),
-        cy: top + cellH + (row ? 1 : -1) * (ph / 2 + pw * 0.06)
+        cx: W / 2 + (col ? 1 : -1) * pw * 0.44,
+        cy: top + cellH + (row ? 1 : -1) * ph * 0.47
       };
     }
 
