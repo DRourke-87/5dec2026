@@ -1018,7 +1018,46 @@
 
     @keyframes pol-out { to { opacity: 0; } }
 
-    .show.is-paused .show__pol { animation-play-state: paused; }
+    .show.is-paused .show__pol,
+    .show.is-paused .show__hero-photo img { animation-play-state: paused; }
+
+    /* The finale polaroid: large, centred, on top; the others dim behind it */
+    .show__pol--hero {
+      z-index: 5;
+      box-shadow: 0 26px 64px rgba(0, 0, 0, 0.6), 0 4px 14px rgba(0, 0, 0, 0.4);
+      animation: hero-in 1.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+
+    .show__hero-photo {
+      position: absolute;
+      left: 3.5%;
+      top: 3.5%;
+      width: 93%;
+      aspect-ratio: 1024 / 683;
+      overflow: hidden;
+      background: #1a1a1a;
+    }
+
+    .show__pol--hero .show__hero-photo img {
+      position: static;
+      width: 100%;
+      height: 100%;
+      aspect-ratio: auto;
+      object-fit: cover;
+      animation: hero-zoom var(--hold, 14s) linear both;
+    }
+
+    @keyframes hero-in {
+      from { opacity: 0; transform: rotate(calc(var(--tilt, 0deg) + 4deg)) scale(1.1) translateY(4%); }
+      to   { opacity: 1; transform: rotate(var(--tilt, 0deg)) scale(1); }
+    }
+
+    @keyframes hero-zoom { to { transform: scale(1.06); } }
+
+    .show__stage.is-finale .show__pol:not(.show__pol--hero) {
+      filter: brightness(0.3) saturate(0.7);
+      transition: filter 1.6s ease;
+    }
 
     /* Controls */
     .show__bar {
@@ -2383,20 +2422,23 @@
     });
 
     /* ── Live slideshow ─────────────────────────────────────────────────
-       Plays every visible photo, oldest first, in about 90 seconds, as four
+       Plays every visible photo, oldest first, in about three minutes, as four
        polaroids: the corners take the next photo in turn (top left, top
        right, bottom left, bottom right, round again) over a shimmering,
        sparkling backdrop. It reads the gallery afresh each time it opens, so
        new photos join by themselves; as the gallery grows the corners simply
-       change faster, keeping the length the same. */
-    const SHOW_SECONDS = 90;
+       change faster, keeping the length the same. The finale photo lands as
+       the music drops, and the thank-you card arrives with its closing phrase. */
     const SHOW_INTRO = 4;          // title card
-    const SHOW_OUTRO = 6;          // closing card
-    const SHOW_HOLD = 1.6;         // the last four polaroids rest together before the closing card
+    const SHOW_HOLD = 1.5;         // the last four polaroids rest together before the finale
+    const SHOW_FINALE_AT = 158.9;  // seconds into the music where it drops quiet: the finale photo lands
+    const SHOW_OUTRO_AT = 171.9;   // the closing phrase begins: thank-you card
+    const SHOW_END = 186.4;        // the music has faded out
+    const SHOW_FINALE = 'assets/finale.jpg';   // always the last polaroid, filling the screen
     const SHOW_MAX_STEP = 2.2;     // slowest a corner changes, when there are only a few photos
     const SHOW_POLAROID = 'c_fill,g_auto,w_500,h_500,q_auto,f_auto';   // square, cropped around the people
-    // Music: the first 90 seconds of the violin cover, with its fade-in and fade-out built into
-    // the file (iPhones ignore volume changes made by a web page). Set to '' for a silent show.
+    // Music: the violin cover with its long pause shortened, and its fade-in and fade-out built
+    // into the file (iPhones ignore volume changes made by a web page). Set to '' for a silent show.
     const SHOW_MUSIC = 'assets/music/slideshow.mp3';
 
     const showEl = document.getElementById('show');
@@ -2428,7 +2470,7 @@
     function planShow(photos) {
       const plan = [{ type: 'title', dur: SHOW_INTRO }];
       const n = photos.length;
-      const body = SHOW_SECONDS - SHOW_INTRO - SHOW_OUTRO - SHOW_HOLD;
+      const body = SHOW_FINALE_AT - SHOW_INTRO - SHOW_HOLD;
       const even = n ? Math.min(SHOW_MAX_STEP, body / n) : 0;
       // a gentle quickening: the first corners change a little slower than the last
       const ramp = even < SHOW_MAX_STEP && n > 1;
@@ -2438,7 +2480,8 @@
         type: 'photo', photo: p, slot: i % 4,
         dur: (ramp ? (body * weights[i]) / total : even) + (i === n - 1 ? SHOW_HOLD : 0)
       }));
-      plan.push({ type: 'end', dur: SHOW_OUTRO });
+      plan.push({ type: 'finale', dur: SHOW_OUTRO_AT - SHOW_FINALE_AT });
+      plan.push({ type: 'end', dur: SHOW_END - SHOW_OUTRO_AT });
       return plan;
     }
 
@@ -2447,8 +2490,8 @@
     function preloadAhead(i) {
       for (let j = i; j < Math.min(showPlan.length, i + 16); j++) {
         const s = showPlan[j];
-        if (s.type !== 'photo') continue;
-        const url = showUrl(s.photo);
+        if (s.type !== 'photo' && s.type !== 'finale') continue;
+        const url = s.type === 'finale' ? SHOW_FINALE : showUrl(s.photo);
         if (showCache.has(url)) continue;
         const img = new Image();
         img.decoding = 'async';
@@ -2457,7 +2500,10 @@
       }
     }
 
-    const slideReady = s => s.type !== 'photo' || showCache.get(showUrl(s.photo))?.complete;
+    const slideReady = s =>
+      s.type === 'photo' ? showCache.get(showUrl(s.photo))?.complete
+      : s.type === 'finale' ? showCache.get(SHOW_FINALE)?.complete
+      : true;
 
     /* ── Sparkle: soft satin sheen plus twinkling glints, like a beaded dress ── */
     const sparkle = (() => {
@@ -2569,7 +2615,33 @@
 
     function clearStage() {
       showStage.innerHTML = '';
+      showStage.classList.remove('is-finale');
       showSlots = [];
+    }
+
+    // The finale: one large polaroid of the couple, landing over the others as the music drops
+    function placeFinale(slide) {
+      const W = innerWidth, H = innerHeight, top = 44, bottom = 64;
+      const ratio = 0.7754;   // frame height ÷ width around a 3:2 photo
+      const pw = Math.min(W * 0.94, ((H - top - bottom) / ratio) * 0.96);
+      const ph = pw * ratio;
+      const pol = document.createElement('figure');
+      pol.className = 'show__pol show__pol--hero';
+      pol.style.width = `${pw}px`;
+      pol.style.height = `${ph}px`;
+      pol.style.left = `${W / 2 - pw / 2}px`;
+      pol.style.top = `${top + (H - top - bottom) / 2 - ph / 2}px`;
+      pol.style.setProperty('--tilt', '-1.2deg');
+      pol.style.setProperty('--hold', `${slide.dur + 2}s`);
+      const frame = document.createElement('div');
+      frame.className = 'show__hero-photo';
+      const img = document.createElement('img');
+      img.alt = 'Faron and Darren';
+      trackImage(img).set(SHOW_FINALE);
+      frame.appendChild(img);
+      pol.appendChild(frame);
+      showStage.appendChild(pol);
+      showStage.classList.add('is-finale');
     }
 
     function cardHtml(kind) {
@@ -2624,14 +2696,23 @@
       // on a slow connection, wait a moment (up to 2.5s) for the next photo rather than show it blank
       if (!slideReady(slide) && waited < 2500) {
         showStatus.textContent = waited > 600 ? 'Loading photos…' : '';
+        if (waited > 300 && showAudio && !showAudio.paused) showAudio.pause();   // keep the music with the pictures
         showTimer = setTimeout(() => playSlide(i, waited + 150), 150);
         return;
       }
       showStatus.textContent = '';
       showIndex = i;
-      // keep to a fixed clock so hundreds of quick changes can't drift; only real waits push it back
+      // Keep time with the music (so the finale lands on the drop); without music, a fixed clock.
+      // At the start, or after a wait for slow photos, the music is moved to where the show is.
       const now = performance.now();
-      if (i === 0 || now - (showClock + showElapsedBefore(i) * 1000) > 120) showClock = now - showElapsedBefore(i) * 1000;
+      const due = showElapsedBefore(i);
+      const late = now - (showClock + due * 1000) > 120;
+      if (i === 0 || late || !musicPlaying() || Math.abs(showAudio.currentTime - due) > 1.5) {
+        showClock = now - due * 1000;
+        syncMusic(due);
+      } else {
+        showClock = now - showAudio.currentTime * 1000;
+      }
       if (slide.type === 'title') {
         clearStage();
         showStage.classList.remove('is-on');
@@ -2645,6 +2726,8 @@
           sparkle.start();
         }
         placePolaroid(slide);
+      } else if (slide.type === 'finale') {
+        placeFinale(slide);
       } else {
         showCard('end');
         showEl.classList.remove('is-sparkling');
@@ -2652,29 +2735,29 @@
       }
       const start = showElapsedBefore(i);
       setProgress(start, start + slide.dur, slide.dur);
-      if (slide.type === 'end') { fadeMusic(0, slide.dur * 1000); return; }
+      if (slide.type === 'end') {
+        // the music fades out on its own; stop it here in case the show ran short (a small gallery)
+        showTimer = setTimeout(() => { if (showAudio && showPlan[showIndex]?.type === 'end') showAudio.pause(); }, slide.dur * 1000 + 500);
+        return;
+      }
       showTimer = setTimeout(() => playSlide(i + 1), Math.max(0, showClock + showElapsedBefore(i + 1) * 1000 - performance.now()));
     }
 
-    function fadeMusic(to, ms) {
-      if (!showAudio) return;
-      const from = showAudio.volume;
-      const t0 = performance.now();
-      const step = () => {
-        const k = Math.min(1, (performance.now() - t0) / ms);
-        showAudio.volume = from + (to - from) * k;
-        if (k < 1) requestAnimationFrame(step);
-        else if (to === 0) showAudio.pause();
-      };
-      requestAnimationFrame(step);
+    const musicPlaying = () => !!showAudio && !showAudio.paused && showAudio.readyState >= 3;
+
+    // Put the music at a given second of the show and make sure it's playing
+    function syncMusic(sec) {
+      if (!showAudio || showPaused) return;
+      if (Math.abs(showAudio.currentTime - sec) > 0.25) showAudio.currentTime = sec;
+      if (showAudio.paused) showAudio.play().catch(() => {});
     }
 
+    // Must be called from the tap that opens the show, or phones block the sound
     function startMusic() {
-      if (!showAudio) return;
+      if (!showAudio) return Promise.resolve();
       showAudio.currentTime = 0;
-      showAudio.volume = 0;
       showAudio.muted = showMuted;
-      showAudio.play().then(() => fadeMusic(1, 1500)).catch(() => {});
+      return showAudio.play().catch(() => {});
     }
 
     function pokeControls() {
@@ -2727,15 +2810,19 @@
       showEl.setAttribute('aria-hidden', 'false');
       document.body.style.overflow = 'hidden';
       history.pushState({ show: true }, '');
-      startMusic();   // must start from the tap that opened the show, or phones block it
+      const music = startMusic();   // must start from the tap that opened the show, or phones block it
+      const finale = new Image();
+      finale.src = SHOW_FINALE;
       try { showWakeLock = await navigator.wakeLock?.request('screen'); } catch {}
       showStatus.textContent = 'Gathering the latest photos…';
-      await loadGallery();   // live: pick up anything shared since the page was opened
+      // live: pick up anything shared since the page was opened (and give the music a moment to start)
+      await Promise.all([loadGallery(), Promise.race([music, new Promise(r => setTimeout(r, 3000))])]);
       if (!showOpen) return;
       const photos = known.filter(r => !isHidden(r.public_id)).slice().reverse();   // oldest first
       showPlan = planShow(photos);
       timePlan();
       showCache.clear();
+      showCache.set(SHOW_FINALE, finale);
       pokeControls();
       playSlide(0);
     }
