@@ -877,6 +877,210 @@
 
     .book-sign { margin-top: 10px; }
 
+    /* ── Live slideshow ────────────────────────────────── */
+    .show-open {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin: -24px auto 40px;
+      border: 0;
+      background: none;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .show-open svg { width: 15px; height: 15px; flex: none; }
+
+    .gallery__show { text-align: center; }
+
+    .show {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      overflow: hidden;
+      background: #0f0f10;
+      color: var(--white);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+      cursor: pointer;
+    }
+
+    .show.is-open {
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 0.5s ease;
+    }
+
+    .show__layer {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity var(--fade, 0.6s) ease;
+    }
+
+    .show__layer.is-front { opacity: 1; z-index: 1; }
+    .show__layer:not(.is-front) { pointer-events: none; }
+
+    /* One photo: shown whole over a soft, blurred copy of itself */
+    .show__bg {
+      position: absolute;
+      inset: -40px;
+      width: calc(100% + 80px);
+      height: calc(100% + 80px);
+      object-fit: cover;
+      filter: blur(28px) brightness(0.45) grayscale(100%);
+    }
+
+    .show__photo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: grayscale(100%) contrast(110%);
+      transition: filter 1.6s ease;
+    }
+
+    .show__layer.is-colour .show__photo,
+    .show__layer.is-colour .show__bg { filter: none; }
+    .show__layer.is-colour .show__bg { filter: blur(28px) brightness(0.45); }
+
+    /* Several photos at once, tiled edge to edge */
+    .show__grid {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      gap: 3px;
+      background: #0f0f10;
+    }
+
+    .show__grid img {
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      object-fit: cover;
+      object-position: 50% 35%;
+      filter: grayscale(100%) contrast(110%);
+    }
+
+    /* Slow drift (Ken Burns) while each slide is on screen */
+    .show__layer.is-front .show__photo,
+    .show__layer.is-front .show__grid img {
+      animation: show-drift var(--dur, 3s) linear forwards;
+    }
+
+    @keyframes show-drift {
+      from { transform: scale(1) translate(0, 0); }
+      to   { transform: scale(var(--zoom, 1.07)) translate(var(--dx, 0), var(--dy, 0)); }
+    }
+
+    .show.is-paused .show__layer *,
+    .show.is-paused .show__progress span { animation-play-state: paused !important; }
+
+    /* Title and closing cards */
+    .show__card {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+
+    .show__card .names { width: min(260px, 56vw); height: auto; }
+
+    .show__card-title {
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: clamp(1.3rem, 4vw, 1.9rem);
+      margin: 28px 0 0;
+    }
+
+    .show__card-sub {
+      font-size: 0.68rem;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 14px 0 0;
+    }
+
+    .show__card-actions {
+      display: flex;
+      gap: 26px;
+      margin-top: 34px;
+    }
+
+    .show__card-actions button {
+      border: 0;
+      background: none;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    /* Controls */
+    .show__bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      padding: 40px 16px calc(18px + env(safe-area-inset-bottom));
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.55), transparent);
+      transition: opacity 0.6s ease;
+    }
+
+    .show.is-idle .show__bar,
+    .show.is-idle .show__close { opacity: 0; }
+
+    .show__bar .viewer__save,
+    .show__bar button { border: 0; background: none; padding: 0; font-family: inherit; cursor: pointer; }
+
+    .show__close { top: 12px; right: 12px; z-index: 2; transition: opacity 0.6s ease; }
+
+    .show__progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .show__progress span {
+      display: block;
+      height: 100%;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.7);
+      transform-origin: left center;
+      transform: scaleX(0);
+    }
+
+    .show__status {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 18px;
+      text-align: center;
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: 0.9rem;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .show__status:empty { display: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .show__layer.is-front .show__photo,
+      .show__layer.is-front .show__grid img { animation: none; }
+    }
+
     /* ── Footer ────────────────────────────────────────── */
     .colophon {
       border-top: 1px solid var(--line);
@@ -971,6 +1175,12 @@
   <section class="gallery page" aria-labelledby="gallery-title">
     <h2 class="gallery__title" id="gallery-title">The Shared Gallery</h2>
     <p class="gallery__sub">Moments captured by our guests</p>
+    <p class="gallery__show">
+      <button class="upload__trigger show-open" id="show-open" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>
+        Play the live slideshow
+      </button>
+    </p>
     <div class="tiles" id="grid"></div>
     <p class="gallery__empty" id="empty" hidden>The first memory is waiting to be shared.</p>
   </section>
@@ -1055,6 +1265,20 @@
       </button>
     </div>
     <button class="upload__trigger book-sign" id="book-sign" type="button">Sign the book</button>
+  </div>
+
+  <div class="show" id="show" role="dialog" aria-modal="true" aria-label="Live slideshow" aria-hidden="true">
+    <div class="show__layer" id="show-a"></div>
+    <div class="show__layer" id="show-b"></div>
+    <p class="show__status" id="show-status" aria-live="polite"></p>
+    <button class="viewer__btn show__close" id="show-close" type="button" aria-label="Close slideshow">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>
+    </button>
+    <div class="show__bar" id="show-bar">
+      <button class="viewer__save" id="show-pause" type="button">Pause</button>
+      <button class="viewer__save" id="show-sound" type="button" hidden>Sound off</button>
+    </div>
+    <div class="show__progress" aria-hidden="true"><span id="show-progress"></span></div>
   </div>
 
   <footer class="colophon page">
@@ -2154,6 +2378,317 @@
         }
       }, 200);
     });
+
+    /* ── Live slideshow ─────────────────────────────────────────────────
+       Plays every visible photo, oldest first, in about 90 seconds. It reads
+       the gallery afresh each time it opens, so new photos join by themselves.
+       It opens slowly on single photos, quickens into tiled montages (more
+       photos per frame as the gallery grows, so the length stays the same)
+       and closes on a few single photos that bloom into colour. */
+    const SHOW_SECONDS = 90;
+    const SHOW_INTRO = 4;          // title card
+    const SHOW_OUTRO = 6;          // closing card
+    const SHOW_SLOW = 2.4;         // each of the opening and closing photos
+    const SHOW_OPENING = 6;
+    const SHOW_CLOSING = 4;
+    // Music: put an audio file in assets/music/ and name it here, e.g. 'assets/music/slideshow.mp3'
+    const SHOW_MUSIC = '';
+
+    const showEl = document.getElementById('show');
+    const showLayers = [document.getElementById('show-a'), document.getElementById('show-b')];
+    const showStatus = document.getElementById('show-status');
+    const showPause = document.getElementById('show-pause');
+    const showSound = document.getElementById('show-sound');
+    const showProgress = document.getElementById('show-progress');
+    const showAudio = SHOW_MUSIC ? new Audio(SHOW_MUSIC) : null;
+    if (showAudio) { showAudio.preload = 'auto'; showSound.hidden = false; }
+
+    let showPlan = [];
+    let showIndex = 0;
+    let showFront = 0;
+    let showTimer = null;
+    let showRemaining = 0;
+    let showSlideStarted = 0;
+    let showPaused = false;
+    let showOpen = false;
+    let showIdleTimer = null;
+    let showWakeLock = null;
+    let showMuted = false;
+    const showCache = new Map();
+
+    // Split the photos into slides, choosing how many share a frame so the whole show fits
+    function planShow(photos) {
+      const plan = [{ type: 'title', dur: SHOW_INTRO }];
+      const n = photos.length;
+      const bodyTime = SHOW_SECONDS - SHOW_INTRO - SHOW_OUTRO;
+      if (n * SHOW_SLOW <= bodyTime) {
+        // only a few photos: show each one properly rather than stretching to 90 seconds
+        photos.forEach((p, i) => plan.push({ type: 'single', photos: [p], dur: SHOW_SLOW, colour: i >= n - Math.min(SHOW_CLOSING, n) }));
+      } else {
+        const opening = photos.slice(0, SHOW_OPENING);
+        const closing = photos.slice(n - SHOW_CLOSING);
+        const middle = photos.slice(SHOW_OPENING, n - SHOW_CLOSING);
+        const midTime = bodyTime - (opening.length + closing.length) * SHOW_SLOW;
+        let per = 9;
+        for (const g of [1, 2, 4, 6, 9]) {
+          const dur = midTime / Math.ceil(middle.length / g);
+          if (dur >= (g === 1 ? 0.9 : 0.7)) { per = g; break; }
+        }
+        const groups = [];
+        for (let i = 0; i < middle.length; i += per) groups.push(middle.slice(i, i + per));
+        // quicken gently through the montage: early frames linger a little longer
+        const weights = groups.map((_, i) => 1.35 - 0.6 * (groups.length > 1 ? i / (groups.length - 1) : 0));
+        const total = weights.reduce((a, b) => a + b, 0);
+        opening.forEach(p => plan.push({ type: 'single', photos: [p], dur: SHOW_SLOW }));
+        groups.forEach((g, i) => plan.push({
+          type: g.length === 1 ? 'single' : 'grid',
+          photos: g,
+          dur: Math.min(SHOW_SLOW, (midTime * weights[i]) / total)
+        }));
+        closing.forEach(p => plan.push({ type: 'single', photos: [p], dur: SHOW_SLOW, colour: true }));
+      }
+      plan.push({ type: 'end', dur: SHOW_OUTRO });
+      return plan;
+    }
+
+    const showUrl = (r, single) => photoUrl(r, single ? FULL : THUMB);
+
+    function preloadSlide(slide) {
+      (slide?.photos || []).forEach(r => {
+        const url = showUrl(r, slide.type === 'single');
+        if (showCache.has(url)) return;
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+        showCache.set(url, img);
+      });
+    }
+
+    const slideReady = slide => (slide.photos || []).every(r => {
+      const img = showCache.get(showUrl(r, slide.type === 'single'));
+      return img && img.complete;
+    });
+
+    function gridShape(count) {
+      const wide = innerWidth >= innerHeight;
+      if (count <= 1) return [1, 1];
+      if (count === 2) return wide ? [2, 1] : [1, 2];
+      if (count <= 4) return [2, 2];
+      if (count <= 6) return wide ? [3, 2] : [2, 3];
+      return [3, 3];
+    }
+
+    function showImg(cls, url) {
+      const img = document.createElement('img');
+      img.className = cls;
+      img.alt = '';
+      img.decoding = 'async';
+      trackImage(img).set(url);
+      return img;
+    }
+
+    function cardHtml(kind) {
+      const count = showPlan.reduce((a, s) => a + (s.photos ? s.photos.length : 0), 0);
+      if (kind === 'title') {
+        return `<div class="show__card"><img class="names" src="assets/names.png" alt="Faron &amp; Darren">
+          <p class="show__card-title">The Live Slideshow</p>
+          <p class="show__card-sub">${count} moments shared by our guests</p></div>`;
+      }
+      return `<div class="show__card"><img class="names" src="assets/names.png" alt="Faron &amp; Darren">
+        <p class="show__card-title">Thank you for sharing our day</p>
+        <p class="show__card-sub">05 | 12 | 26</p>
+        <div class="show__card-actions">
+          <button class="viewer__save" type="button" data-show="replay">Watch again</button>
+          <button class="viewer__save" type="button" data-show="close">Close</button>
+        </div></div>`;
+    }
+
+    function renderSlide(layer, slide) {
+      layer.innerHTML = '';
+      layer.classList.toggle('is-colour', !!slide.colour);
+      layer.style.setProperty('--dur', `${slide.dur + 0.8}s`);
+      // each slide drifts a little differently
+      const k = Math.random();
+      layer.style.setProperty('--zoom', (slide.type === 'single' ? 1.06 + k * 0.04 : 1.03).toFixed(3));
+      layer.style.setProperty('--dx', `${((k - 0.5) * 2.4).toFixed(2)}%`);
+      layer.style.setProperty('--dy', `${((0.5 - k) * 1.6).toFixed(2)}%`);
+      if (slide.type === 'title' || slide.type === 'end') {
+        layer.innerHTML = cardHtml(slide.type);
+      } else if (slide.type === 'single') {
+        const url = showUrl(slide.photos[0], true);
+        layer.append(showImg('show__bg', showUrl(slide.photos[0], false)), showImg('show__photo', url));
+      } else {
+        const [cols, rows] = gridShape(slide.photos.length);
+        const grid = document.createElement('div');
+        grid.className = 'show__grid';
+        grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+        grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+        slide.photos.forEach(r => grid.appendChild(showImg('', showUrl(r, false))));
+        layer.appendChild(grid);
+      }
+    }
+
+    const showElapsedBefore = i => showPlan.slice(0, i).reduce((a, s) => a + s.dur, 0);
+    const showTotal = () => showPlan.reduce((a, s) => a + s.dur, 0);
+
+    function setProgress(fromSec, toSec, overSec) {
+      const total = showTotal();
+      showProgress.style.transition = 'none';
+      showProgress.style.transform = `scaleX(${fromSec / total})`;
+      void showProgress.offsetWidth;
+      showProgress.style.transition = `transform ${overSec}s linear`;
+      showProgress.style.transform = `scaleX(${toSec / total})`;
+    }
+
+    function playSlide(i, waited = 0) {
+      clearTimeout(showTimer);
+      if (!showOpen) return;
+      if (i >= showPlan.length) return;
+      const slide = showPlan[i];
+      // look a few slides ahead so the next ones are already on the phone
+      for (let j = i; j < Math.min(showPlan.length, i + 4); j++) preloadSlide(showPlan[j]);
+      // on a slow connection, wait a moment (up to 2.5s) for this slide rather than show it blank
+      if (!slideReady(slide) && waited < 2500) {
+        showStatus.textContent = waited > 600 ? 'Loading photos…' : '';
+        showTimer = setTimeout(() => playSlide(i, waited + 150), 150);
+        return;
+      }
+      showStatus.textContent = '';
+      showIndex = i;
+      const back = showLayers[1 - showFront];
+      const front = showLayers[showFront];
+      renderSlide(back, slide);
+      const fade = Math.min(0.7, Math.max(0.18, slide.dur * 0.3));
+      back.style.setProperty('--fade', `${fade}s`);
+      front.style.setProperty('--fade', `${fade}s`);
+      back.classList.add('is-front');
+      front.classList.remove('is-front');
+      showFront = 1 - showFront;
+      const start = showElapsedBefore(i);
+      setProgress(start, start + slide.dur, slide.dur);
+      showRemaining = slide.dur * 1000;
+      showSlideStarted = performance.now();
+      if (slide.type === 'end') { fadeMusic(0, slide.dur * 1000); return; }
+      showTimer = setTimeout(() => playSlide(i + 1), showRemaining);
+    }
+
+    function fadeMusic(to, ms) {
+      if (!showAudio) return;
+      const from = showAudio.volume;
+      const t0 = performance.now();
+      const step = () => {
+        const k = Math.min(1, (performance.now() - t0) / ms);
+        showAudio.volume = from + (to - from) * k;
+        if (k < 1) requestAnimationFrame(step);
+        else if (to === 0) showAudio.pause();
+      };
+      requestAnimationFrame(step);
+    }
+
+    function startMusic() {
+      if (!showAudio) return;
+      showAudio.currentTime = 0;
+      showAudio.volume = 0;
+      showAudio.muted = showMuted;
+      showAudio.play().then(() => fadeMusic(1, 1500)).catch(() => {});
+    }
+
+    function pokeControls() {
+      showEl.classList.remove('is-idle');
+      clearTimeout(showIdleTimer);
+      showIdleTimer = setTimeout(() => { if (!showPaused) showEl.classList.add('is-idle'); }, 2500);
+    }
+
+    function setPaused(paused) {
+      if (!showOpen || paused === showPaused) return;
+      showPaused = paused;
+      showEl.classList.toggle('is-paused', paused);
+      showPause.textContent = paused ? 'Play' : 'Pause';
+      const slide = showPlan[showIndex];
+      if (paused) {
+        clearTimeout(showTimer);
+        showRemaining -= performance.now() - showSlideStarted;
+        const done = showElapsedBefore(showIndex) + (slide.dur - showRemaining / 1000);
+        setProgress(done, done, 0);
+        if (showAudio) showAudio.pause();
+      } else {
+        showSlideStarted = performance.now();
+        const done = showElapsedBefore(showIndex) + (slide.dur - showRemaining / 1000);
+        setProgress(done, showElapsedBefore(showIndex + 1), showRemaining / 1000);
+        if (slide.type !== 'end') showTimer = setTimeout(() => playSlide(showIndex + 1), Math.max(0, showRemaining));
+        if (showAudio) showAudio.play().catch(() => {});
+      }
+      pokeControls();
+    }
+
+    async function openShow() {
+      showOpen = true;
+      showPaused = false;
+      showEl.classList.remove('is-paused');
+      showPause.textContent = 'Pause';
+      showLayers.forEach(l => { l.innerHTML = ''; l.classList.remove('is-front'); });
+      showEl.classList.add('is-open');
+      showEl.setAttribute('aria-hidden', 'false');
+      document.body.style.overflow = 'hidden';
+      history.pushState({ show: true }, '');
+      startMusic();   // must start from the tap that opened the show, or phones block it
+      try { showWakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+      showStatus.textContent = 'Gathering the latest photos…';
+      await loadGallery();   // live: pick up anything shared since the page was opened
+      if (!showOpen) return;
+      const photos = known.filter(r => !isHidden(r.public_id)).slice().reverse();   // oldest first
+      showPlan = planShow(photos);
+      showCache.clear();
+      pokeControls();
+      playSlide(0);
+    }
+
+    function closeShow() {
+      if (!showOpen) return;
+      showOpen = false;
+      clearTimeout(showTimer);
+      showEl.classList.remove('is-open');
+      showEl.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = '';
+      if (showAudio) showAudio.pause();
+      showWakeLock?.release?.();
+      showWakeLock = null;
+      setTimeout(() => { if (!showOpen) showLayers.forEach(l => { l.innerHTML = ''; }); }, 600);
+    }
+
+    const requestShowClose = () => history.state?.show ? history.back() : closeShow();
+    window.addEventListener('popstate', closeShow);
+
+    document.getElementById('show-open').addEventListener('click', openShow);
+    document.getElementById('show-close').addEventListener('click', e => { e.stopPropagation(); requestShowClose(); });
+    showPause.addEventListener('click', e => { e.stopPropagation(); setPaused(!showPaused); });
+    showSound.addEventListener('click', e => {
+      e.stopPropagation();
+      showMuted = !showMuted;
+      if (showAudio) showAudio.muted = showMuted;
+      showSound.textContent = showMuted ? 'Sound on' : 'Sound off';
+    });
+
+    // Tap anywhere to pause or carry on; buttons on the closing card replay or close
+    showEl.addEventListener('click', e => {
+      const action = e.target.closest('[data-show]')?.dataset.show;
+      if (action === 'replay') { setProgress(0, 0, 0); startMusic(); playSlide(0); return; }
+      if (action === 'close') { requestShowClose(); return; }
+      if (e.target.closest('button')) return;
+      if (showPlan[showIndex]?.type === 'end') return;
+      setPaused(!showPaused);
+    });
+    showEl.addEventListener('mousemove', pokeControls);
+    showEl.addEventListener('touchstart', pokeControls, { passive: true });
+
+    document.addEventListener('keydown', e => {
+      if (!showOpen) return;
+      if (e.key === 'Escape') requestShowClose();
+      if (e.key === ' ') { e.preventDefault(); setPaused(!showPaused); }
+    });
+
+    // Stop the clock if the phone locks or the guest switches app
+    document.addEventListener('visibilitychange', () => { if (document.hidden && showOpen) setPaused(true); });
 
     loadGallery();
   </script>
