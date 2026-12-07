@@ -354,9 +354,10 @@
       right: 0;
       bottom: 0;
       display: flex;
+      flex-wrap: wrap;
       justify-content: center;
       align-items: baseline;
-      gap: 28px;
+      gap: 10px 28px;
       padding: 0 16px calc(22px + env(safe-area-inset-bottom));
     }
 
@@ -378,7 +379,29 @@
       text-decoration-color: rgba(255, 255, 255, 0.45);
     }
 
+    button.viewer__save {
+      padding: 0;
+      border: 0;
+      background: none;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .viewer__bar [hidden] { display: none; }
+
+    .viewer__note {
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: 0.85rem;
+      color: var(--muted);
+      min-width: 0;
+    }
+
+    .viewer__note:empty { display: none; }
+
     @media (max-width: 600px) {
+      .viewer__bar { gap: 10px 18px; }
+      .viewer__save { letter-spacing: 0.16em; }
       .viewer__img { max-width: 100vw; max-height: calc(100dvh - 150px); }
       .viewer__prev, .viewer__next { display: none; }   /* swipe instead */
     }
@@ -940,7 +963,10 @@
     </button>
     <div class="viewer__bar">
       <span class="viewer__count" id="viewer-count"></span>
+      <button class="viewer__save" id="viewer-mono" type="button" aria-pressed="false">Black &amp; white</button>
       <a class="viewer__save" id="viewer-save" href="#">Save photo</a>
+      <button class="viewer__save" id="viewer-rotate" type="button" hidden>Rotate</button>
+      <span class="viewer__note" id="viewer-note" aria-live="polite"></span>
     </div>
   </div>
 
@@ -1046,6 +1072,69 @@
       return `${DELIVERY}${transform}/${version}${r.public_id}.${r.format || 'jpg'}`;
     }
 
+    /* ── Rotations ──
+       A sideways photo is turned by a small note stored in Cloudinary
+       (a 1×1 placeholder tagged ROTATION_TAG, naming the photo and the angle).
+       The photo file itself is never changed; delivery URLs add a_<angle>. */
+    const ROTATION_TAG = 'wedding_rotations';
+    const ROT_LIST_URL = `https://res.cloudinary.com/${CLOUD_NAME}/image/list/${ROTATION_TAG}.json`;
+    const savedRotations = new Map();   // public_id -> angle, from Cloudinary
+    const localRotations = new Map();   // set on this visit (the public list can lag a few minutes)
+    const rotationOf = id => localRotations.get(id) ?? savedRotations.get(id) ?? 0;
+
+    // Rotate controls are only shown after visiting the site once with ?admin (?admin=off to hide again)
+    const isAdmin = (() => {
+      const q = new URLSearchParams(location.search).get('admin');
+      try {
+        if (q === 'off') localStorage.removeItem('weddingAdmin');
+        else if (q !== null) localStorage.setItem('weddingAdmin', '1');
+        return localStorage.getItem('weddingAdmin') === '1';
+      } catch {
+        return q !== null && q !== 'off';
+      }
+    })();
+
+    async function loadRotations() {
+      try {
+        const res = await fetch(`${ROT_LIST_URL}?t=${Date.now()}`);
+        if (!res.ok) return;   // 404 until the first rotation is saved
+        const list = (await res.json()).resources || [];
+        list
+          .filter(r => r.context?.custom?.kind === 'rotation' && r.context.custom.target)
+          .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))   // latest note wins
+          .forEach(r => {
+            const angle = ((parseInt(r.context.custom.angle, 10) || 0) % 360 + 360) % 360;
+            savedRotations.set(r.context.custom.target, angle);
+          });
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    // Delivery URL with the photo's rotation and, optionally, the gallery's black-and-white look
+    function photoUrl(r, transform, { mono = false } = {}) {
+      const steps = [];
+      const angle = rotationOf(r.public_id);
+      if (angle) steps.push(`a_${angle}`);
+      if (mono) steps.push('e_grayscale/e_contrast:15');
+      steps.push(transform);
+      return imageUrl(r, steps.join('/'));
+    }
+
+    const aspectOf = r => {
+      if (!r.width || !r.height) return 0;
+      return rotationOf(r.public_id) % 180 ? r.height / r.width : r.width / r.height;
+    };
+
+    // Re-draw a tile after its rotation changes
+    function refreshTile(r) {
+      const tile = tiles.get(r.public_id);
+      if (!tile) return;
+      tile.img.src = photoUrl(r, 'w_600,q_auto,f_auto');
+      tile.ar = aspectOf(r) || tile.ar;
+      layoutGrid();
+    }
+
     function buildItem(r) {
       const figure = document.createElement('figure');
       figure.className = 'tiles__item';
@@ -1055,11 +1144,11 @@
       figure.setAttribute('aria-label', 'Open photo');
 
       const img = document.createElement('img');
-      img.src = imageUrl(r);
+      img.src = photoUrl(r, 'w_600,q_auto,f_auto');
       img.alt = 'A guest photo from the wedding';
       img.loading = 'lazy';
       img.decoding = 'async';
-      const tile = { el: figure, ar: r.width && r.height ? r.width / r.height : 0 };
+      const tile = { el: figure, img, ar: aspectOf(r) };
       if (!tile.ar) {
         // Dimensions unknown until the image arrives: assume square, then re-tile
         tile.ar = 1;
@@ -1165,7 +1254,7 @@
       }
       try {
         // Cache-buster: the list endpoint is CDN-cached for ~60s.
-        const res = await fetch(`${LIST_URL}?t=${Date.now()}`);
+        const [res] = await Promise.all([fetch(`${LIST_URL}?t=${Date.now()}`), loadRotations()]);
         if (res.status === 404) { render([]); return; }   // tag has no images yet
         if (!res.ok) throw new Error(`List request failed (${res.status})`);
         const data = await res.json();
@@ -1284,27 +1373,85 @@
     const saveEl    = document.getElementById('viewer-save');
     const prevBtn   = document.getElementById('viewer-prev');
     const nextBtn   = document.getElementById('viewer-next');
+    const monoBtn   = document.getElementById('viewer-mono');
+    const rotateBtn = document.getElementById('viewer-rotate');
+    const noteEl    = document.getElementById('viewer-note');
     const FULL      = 'w_1600,h_1600,c_limit,q_auto,f_auto';
     let current = -1;
     let opener = null;
+
+    // Colour or black & white in the full view (remembered between photos and visits)
+    let viewerMono = false;
+    try { viewerMono = localStorage.getItem('viewerMono') === '1'; } catch {}
+    rotateBtn.hidden = !isAdmin;
 
     function show(index) {
       if (index < 0 || index >= known.length) return;
       current = index;
       const r = known[index];
+      const opts = { mono: viewerMono };
       viewerImg.classList.add('is-loading');
       viewerImg.onload = () => viewerImg.classList.remove('is-loading');
-      viewerImg.src = imageUrl(r, FULL);
+      viewerImg.src = photoUrl(r, FULL, opts);
       if (viewerImg.complete && viewerImg.naturalWidth) viewerImg.classList.remove('is-loading');   // cached
-      saveEl.href = imageUrl(r, 'fl_attachment');
+      const fileName = `faron-darren-${String(known.length - index).padStart(3, '0')}${viewerMono ? '-bw' : ''}`;
+      saveEl.href = photoUrl(r, `fl_attachment:${fileName}`, opts);
+      monoBtn.textContent = viewerMono ? 'Colour' : 'Black & white';
+      monoBtn.setAttribute('aria-pressed', String(viewerMono));
       countEl.textContent = `${index + 1} / ${known.length}`;
       prevBtn.hidden = index === 0;
       nextBtn.hidden = index === known.length - 1;
       // warm up the neighbours so swiping feels instant
       [index - 1, index + 1].forEach(i => {
-        if (known[i]) new Image().src = imageUrl(known[i], FULL);
+        if (known[i]) new Image().src = photoUrl(known[i], FULL, opts);
       });
     }
+
+    monoBtn.addEventListener('click', () => {
+      viewerMono = !viewerMono;
+      try { localStorage.setItem('viewerMono', viewerMono ? '1' : '0'); } catch {}
+      show(current);
+    });
+
+    // Admin: turn the photo 90° clockwise per tap; saved once the taps settle
+    const rotateTimers = new Map();
+    let noteTimer = null;
+    const setNote = (text, clearAfter) => {
+      clearTimeout(noteTimer);
+      noteEl.textContent = text;
+      if (clearAfter) noteTimer = setTimeout(() => { noteEl.textContent = ''; }, clearAfter);
+    };
+
+    async function saveRotation(id, angle) {
+      const body = new FormData();
+      body.append('file', BLANK_PNG);
+      body.append('upload_preset', UPLOAD_PRESET);
+      body.append('tags', ROTATION_TAG);
+      body.append('context', `kind=rotation|target=${id}|angle=${angle}`);
+      const res = await fetch(UPLOAD_URL, { method: 'POST', body });
+      if (!res.ok) throw new Error(`Saving rotation failed (${res.status})`);
+    }
+
+    rotateBtn.addEventListener('click', () => {
+      const r = known[current];
+      if (!r) return;
+      const angle = (rotationOf(r.public_id) + 90) % 360;
+      localRotations.set(r.public_id, angle);
+      show(current);
+      refreshTile(r);
+      setNote('Saving…');
+      clearTimeout(rotateTimers.get(r.public_id));
+      rotateTimers.set(r.public_id, setTimeout(async () => {
+        rotateTimers.delete(r.public_id);
+        try {
+          await saveRotation(r.public_id, localRotations.get(r.public_id));
+          setNote('Saved', 2500);
+        } catch (err) {
+          console.error(err);
+          setNote('Couldn’t save — try again');
+        }
+      }, 1200));
+    });
 
     function openViewer(index, fromEl) {
       opener = fromEl;
