@@ -2395,8 +2395,9 @@
     const SHOW_HOLD = 1.6;         // the last four polaroids rest together before the closing card
     const SHOW_MAX_STEP = 2.2;     // slowest a corner changes, when there are only a few photos
     const SHOW_POLAROID = 'c_fill,g_auto,w_500,h_500,q_auto,f_auto';   // square, cropped around the people
-    // Music: put an audio file in assets/music/ and name it here, e.g. 'assets/music/slideshow.mp3'
-    const SHOW_MUSIC = '';
+    // Music: the first 90 seconds of the violin cover, with its fade-in and fade-out built into
+    // the file (iPhones ignore volume changes made by a web page). Set to '' for a silent show.
+    const SHOW_MUSIC = 'assets/music/slideshow.mp3';
 
     const showEl = document.getElementById('show');
     const showLayers = [document.getElementById('show-a'), document.getElementById('show-b')];
@@ -2406,7 +2407,8 @@
     const showSound = document.getElementById('show-sound');
     const showProgress = document.getElementById('show-progress');
     const showAudio = SHOW_MUSIC ? new Audio(SHOW_MUSIC) : null;
-    if (showAudio) { showAudio.preload = 'auto'; showSound.hidden = false; }
+    // only downloaded when someone presses play, so browsing the gallery doesn't cost the data
+    if (showAudio) { showAudio.preload = 'none'; showSound.hidden = false; }
 
     let showPlan = [];
     let showIndex = 0;
