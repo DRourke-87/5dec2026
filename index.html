@@ -2428,17 +2428,18 @@
        sparkling backdrop. It reads the gallery afresh each time it opens, so
        new photos join by themselves; as the gallery grows the corners simply
        change faster, keeping the length the same. The finale photo lands as
-       the music drops, and the thank-you card arrives with its closing phrase. */
+       the music drops, and the thank-you card arrives as the song winds down. */
     const SHOW_INTRO = 4;          // title card
     const SHOW_HOLD = 1.5;         // the last four polaroids rest together before the finale
     const SHOW_FINALE_AT = 158.9;  // seconds into the music where it drops quiet: the finale photo lands
-    const SHOW_OUTRO_AT = 171.9;   // the closing phrase begins: thank-you card
-    const SHOW_END = 186.4;        // the music has faded out
+    const SHOW_OUTRO_AT = 165.0;   // the song winds down: thank-you card
+    const SHOW_END = 172.0;        // the song has ended (171.6s), before the track's spoken outro
     const SHOW_FINALE = 'assets/finale.jpg';   // always the last polaroid, filling the screen
     const SHOW_MAX_STEP = 2.2;     // slowest a corner changes, when there are only a few photos
     const SHOW_POLAROID = 'c_fill,g_auto,w_500,h_500,q_auto,f_auto';   // square, cropped around the people
-    // Music: the violin cover with its long pause shortened, and its fade-in and fade-out built
-    // into the file (iPhones ignore volume changes made by a web page). Set to '' for a silent show.
+    // Music: the violin cover up to the end of the song (it stops before the spoken outro), with
+    // its fade-in and fade-out built into the file (iPhones ignore volume changes made by a web
+    // page). Set to '' for a silent show.
     const SHOW_MUSIC = 'assets/music/slideshow.mp3';
 
     const showEl = document.getElementById('show');
